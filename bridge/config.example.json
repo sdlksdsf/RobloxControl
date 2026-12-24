@@ -2,5 +2,12 @@
   "port": 48741,
   "host": "0.0.0.0",
   "token": "",
-  "studioMcpExe": ""
+  "studioMcpExe": "",
+  "relay": {
+    "url": "https://YOUR-PROJECT.supabase.co",
+    "key": "sb_publishable_...",
+    "channel": "shared-secret-hex",
+    "table": "bridge_commands",
+    "pollMs": 1000
+  }
 }

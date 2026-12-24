@@ -2,6 +2,10 @@
 bridge/token.txt
 bridge/bridge.log
 bridge/config.json
+bridge/shots/
+
+# Packaged downloads (may contain config with relay key)
+*.zip
 
 # Python
 __pycache__/

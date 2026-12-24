@@ -1,37 +1,57 @@
 # START HERE — what YOU need to do (5 minutes)
 
 You asked for two things: (1) install the SyphoDev Roblox AI skills, (2) a
-one-click bridge `.bat` that connects an AI to your Roblox Studio over
-Tailscale so it can build, playtest and check the game by itself.
+one-click bridge `.bat` that connects an AI to your Roblox Studio so it
+can build, playtest and check the game by itself.
 
-Both are in this repo now. **You do the steps below on your Windows PC.**
-Nothing here needs a server or a paid tool.
+Both are in this repo now, and the package is on **your Google Drive**.
+**You do the steps below on your Windows PC.** Nothing here needs a
+server or a paid tool.
 
 ---
 
-## One honest thing first
+## How this chat connects to your Studio (and the honest limit)
 
-I (the AI in this chat) run in a cloud sandbox. I am **not** on your PC and
-I **cannot join your Tailscale tailnet** from here — so double-clicking the
-`.bat` does not plug *this chat* straight into your Studio.
+You gave me `http://100.82.227.91:8765/mcp`. I tested it from my side —
+my sandbox **cannot reach your Tailscale IP** (connection times out; I
+checked against a known-good site too, so it's my network, not yours).
+No cloud AI can open a direct socket into your tailnet.
 
-What the bridge **does** do, and this is the setup the SyphoDev skills are
-built for:
+So instead of a direct line, I built a **relay through your Supabase
+project** — and this achieves what you asked for: ***this* chat** drives
+your Roblox Studio, with **no second AI client in the middle**:
 
-- The bridge runs **on your PC**, next to Studio.
-- It exposes Studio's official MCP server over HTTP (localhost + your
-  Tailscale IP), with a secret token.
-- **Claude Code on your PC** (where the 18 skills live) connects to the
-  bridge and drives Studio: build maps/UI/VFX/models, start Play Solo,
-  read errors, take screenshots, fix, repeat — by itself.
-- In *this* chat, I can still help you design the game, write specs and
-  Luau, and tell you exactly which command to run. You paste back the
-  output (or a screenshot) and we iterate.
+```
+this chat ──writes command──▶ Supabase (bridge_commands table)
+                                   ▲            │
+                                   │            ▼ polls every second
+                            writes result   bridge.bat on your PC
+                                   │            │
+                                   └──executes──▶ Roblox Studio
+```
 
-If you ever run an agent *on your tailnet* (Claude Code on your PC is the
-normal case), it reaches the bridge at `http://<your-tailscale-ip>:48741`
-with the token from `bridge/token.txt`. That is the "connect to my Studio"
-you asked for.
+- `bridge.bat` (on your PC) polls your Supabase table for commands —
+  outbound HTTPS only, no inbound ports, no tailnet needed.
+- I insert a command row from this chat, the bridge runs it in Studio
+  (Luau, play start/stop, console, screenshots, tree, tools…), and
+  writes the result back. I read the result and we keep iterating.
+- Your Supabase credentials are pre-configured in `bridge/config.json`
+  inside the Drive zip — nothing for you to fill in.
+
+Claude Code on your PC remains an *optional* second way to drive Studio
+(the SyphoDev skills live there), but it is no longer required for me to
+build and playtest your game from this chat.
+
+---
+
+## Step 0 — Get the files from Google Drive (2 minutes)
+
+1. Open your Google Drive → **My Drive**, folder **"RobloxControl"**.
+2. Download **`RobloxStudioBridge.zip`** (the complete package —
+   `bridge.bat`, `bridge.js`, config with your Supabase relay, docs).
+3. Extract it anywhere (e.g. `Documents\RobloxControl`).
+   (`bridge.bat` alone is also on Drive if you just want the launcher,
+   but you need the whole zip — the `.bat` starts `bridge.js`.)
 
 ---
 
@@ -65,34 +85,45 @@ you asked for.
 
 ## Step 3 — Start the bridge (one double-click)
 
-1. Double-click **`bridge\bridge.bat`**.
-2. A black window opens, prints your **token**, and opens a dashboard at
+1. Open **Roblox Studio** with your place (MCP enabled — Step 2).
+2. Double-click **`bridge\bridge.bat`** (inside the extracted zip).
+3. A black window opens, prints your **token**, and opens a dashboard at
    `http://127.0.0.1:48741/`.
-3. **Keep that window open** while you build. `Ctrl+C` stops it.
-4. If the window says `StudioMCP.exe not found`, do Step 2 first (open
+4. **Keep that window open** while you build. `Ctrl+C` stops it.
+5. The window's last lines show `relay: connected to Supabase` — that
+   means the relay is live and this chat can now reach your Studio.
+6. If the window says `StudioMCP.exe not found`, do Step 2 first (open
    Studio once so it downloads the MCP server), then re-run the `.bat`.
 
-The bridge auto-detects your Tailscale IP and prints the exact Claude Code
-command, e.g.:
+**Then tell me in this chat: "bridge is running".** I will send a test
+command through the relay and show you the reply — that proves this chat
+is connected to your Studio.
 
-```
-claude mcp add --transport http roblox-studio http://100.x.x.x:48741/mcp --header "Authorization: Bearer <token>"
-```
+> Note: whatever you currently run on port **8765** (the URL you sent
+> me) is a *different* MCP endpoint I can't reach from here. Close it
+> before starting the bridge — Studio allows only **one** MCP connection
+> at a time (two at once deadlocks).
 
-Run that once in a terminal on your PC, restart Claude Code, and Claude
-Code can now drive Studio through the bridge.
+The bridge also still exposes a local HTTP API at `http://127.0.0.1:48741`
+with the token from `bridge/token.txt` — useful for Claude Code on your
+PC if you ever want the second, local way to drive Studio:
+`claude mcp add --transport http roblox-studio http://100.x.x.x:48741/mcp --header "Authorization: Bearer <token>"`
 
 ## Step 4 — Build your game
 
-In Claude Code (with the bridge + Studio running):
+Tell me here what to build, e.g.:
+
+```
+make me an obby map with a shop UI and a fire-explosion VFX
+```
+
+I write the design + Luau, push it through the relay into Studio,
+start a playtest, read the console, fix errors and take screenshots —
+all from this chat. If you also use Claude Code on your PC, the same
+skills work there:
 
 ```
 /create-roblox-game make me a <genre> game
-```
-
-or single skills, e.g.:
-
-```
 use roblox-map to make an obby map
 use roblox-ui to make a shop screen
 use roblox-vfx to make a fire explosion effect
@@ -107,8 +138,8 @@ Something broken: [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).
 
 Tell me in this chat: **genre + what the game should do** (e.g. "a tycoon
 where you run a burger shop"). I will write the design, map spec, UI spec
-and Luau for you, and give you the exact Claude Code / bridge commands to
-run. We iterate from the playtest output.
+and Luau, push it to your Studio through the relay, playtest it, and we
+iterate from the output.
 
 ---
 

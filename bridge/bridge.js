@@ -112,6 +112,34 @@ const STUDIO_MCP_EXE =
   args["studio-mcp"] || process.env.STUDIO_MCP_EXE || fileCfg.studioMcpExe || "";
 
 // ---------------------------------------------------------------------------
+// Supabase relay (optional) — lets a REMOTE agent (e.g. the Arena chat) send
+// commands to this bridge without being on your LAN or Tailscale: the agent
+// inserts a row into a Supabase table, this bridge polls for it, executes it
+// against Studio, and writes the result back. Outbound HTTPS only — nothing
+// is exposed on your network for this path.
+//   config.json: "relay": { "url", "key", "channel", "table?", "pollMs?" }
+//   env:         BRIDGE_RELAY_URL, BRIDGE_RELAY_KEY, BRIDGE_RELAY_CHANNEL
+// ---------------------------------------------------------------------------
+const RELAY = (() => {
+  const r = (fileCfg && fileCfg.relay) || {};
+  const url = args["relay-url"] || process.env.BRIDGE_RELAY_URL || r.url || "";
+  const key = args["relay-key"] || process.env.BRIDGE_RELAY_KEY || r.key || "";
+  const channel =
+    args["relay-channel"] || process.env.BRIDGE_RELAY_CHANNEL || r.channel || "";
+  return {
+    url: String(url).replace(/\/+$/, ""),
+    key: String(key),
+    channel: String(channel),
+    table: r.table || "studio_commands",
+    pollMs: Math.max(300, parseInt(r.pollMs || "1000", 10)),
+    enabled: Boolean(url && key && channel),
+    lastPollAt: null,
+    lastError: null,
+    processed: 0,
+  };
+})();
+
+// ---------------------------------------------------------------------------
 // Logging
 // ---------------------------------------------------------------------------
 const startedAt = Date.now();
@@ -275,7 +303,10 @@ class StudioMcpClient {
       .filter((c) => c.type === "text")
       .map((c) => c.text)
       .join("\n");
-    return { ok: !result.isError, text, raw: result };
+    const images = (result.content || [])
+      .filter((c) => c.type === "image" && c.data)
+      .map((c) => ({ mimeType: c.mimeType || "image/png", data: c.data }));
+    return { ok: !result.isError, text, images, raw: result };
   }
 
   stop() {
@@ -286,6 +317,175 @@ class StudioMcpClient {
 }
 
 const mcp = new StudioMcpClient();
+
+// ---------------------------------------------------------------------------
+// Supabase relay — poll for pending commands, execute, write results back
+// ---------------------------------------------------------------------------
+function capText(s, n = 120000) {
+  s = String(s == null ? "" : s);
+  return s.length > n ? s.slice(0, n) + `\n...[truncated ${s.length - n} chars]` : s;
+}
+
+async function runRelayOp(op, a) {
+  a = a || {};
+  const asTool = (r) =>
+    r.ok ? { ok: true, result: { text: capText(r.text) } } : { ok: false, error: capText(r.text || (r.error ? JSON.stringify(r.error) : "MCP call failed"), 4000) };
+  switch (op) {
+    case "ping":
+      return {
+        ok: true,
+        result: {
+          pong: true, bridge: "roblox-studio-bridge", mcpConnected: mcp.connected,
+          tools: mcp.tools.length, at: new Date().toISOString(),
+        },
+      };
+    case "luau": {
+      if (!a.code) return { ok: false, error: "luau op requires args.code" };
+      const dm = a.datamodel_type || "Edit";
+      if (!["Edit", "Client", "Server"].includes(dm))
+        return { ok: false, error: "datamodel_type must be Edit, Client or Server" };
+      const call = { code: a.code, datamodel_type: dm };
+      if (a.studio_id) call.studio_id = a.studio_id;
+      return asTool(await mcp.callTool("execute_luau", call, a.timeoutMs || 60000));
+    }
+    case "tool": {
+      if (!a.name) return { ok: false, error: "tool op requires args.name" };
+      return asTool(await mcp.callTool(a.name, a.arguments || {}, a.timeoutMs || 60000));
+    }
+    case "play_start":
+      return asTool(await mcp.callTool("start_stop_play", { is_start: true }, 60000));
+    case "play_stop":
+      return asTool(await mcp.callTool("start_stop_play", { is_start: false }, 60000));
+    case "play_state":
+      return asTool(await mcp.callTool("get_studio_state", {}, 15000));
+    case "console":
+      return asTool(await mcp.callTool("get_console_output", {}, 15000));
+    case "studios":
+      return asTool(await mcp.callTool("list_roblox_studios", {}, 15000));
+    case "tools":
+      return { ok: true, result: { tools: mcp.tools.map((t) => t.name) } };
+    case "screenshot": {
+      const r = await mcp.callTool("screen_capture", a.raw || {}, 60000);
+      if (r.images && r.images.length) {
+        const img = r.images[0];
+        try {
+          const dir = path.join(HERE, "shots");
+          fs.mkdirSync(dir, { recursive: true });
+          const file = path.join(dir, `${new Date().toISOString().replace(/[:.]/g, "-")}.png`);
+          fs.writeFileSync(file, Buffer.from(img.data, "base64"));
+          return {
+            ok: r.ok,
+            result: {
+              saved: path.relative(HERE, file),
+              bytes: Buffer.byteLength(img.data, "base64"),
+              mimeType: img.mimeType,
+              note: "Full image saved on the bridge PC; open it in the shots folder or the dashboard.",
+            },
+          };
+        } catch (e) {
+          return { ok: false, error: "screenshot save failed: " + e.message };
+        }
+      }
+      return asTool(r);
+    }
+    case "tree":
+      return asTool(await mcp.callTool("search_game_tree", a, 30000));
+    case "inspect":
+      return asTool(await mcp.callTool("inspect_instance", a, 30000));
+    default:
+      return {
+        ok: false,
+        error: `Unknown relay op "${op}". Valid: ping, luau, tool, play_start, play_stop, play_state, console, studios, tools, screenshot, tree, inspect`,
+      };
+  }
+}
+
+async function relayFetch(pathSuffix, opts) {
+  const res = await fetch(RELAY.url + pathSuffix, {
+    ...opts,
+    headers: {
+      apikey: RELAY.key,
+      Authorization: `Bearer ${RELAY.key}`,
+      "Content-Type": "application/json",
+      ...((opts && opts.headers) || {}),
+    },
+  });
+  return res;
+}
+
+async function relayExecute(row) {
+  // Claim atomically: only proceed if we flipped pending -> running.
+  const claim = await relayFetch(
+    `/rest/v1/${RELAY.table}?id=eq.${row.id}&status=eq.pending`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ status: "running" }),
+    }
+  );
+  const claimed = await claim.json().catch(() => []);
+  if (!Array.isArray(claimed) || !claimed.length) return; // lost the race
+  log(`[relay] #${row.id} op=${row.op} running...`);
+  let out;
+  try {
+    out = await runRelayOp(row.op, row.args || {});
+  } catch (e) {
+    out = { ok: false, error: capText(String((e && e.message) || e), 4000) };
+  }
+  const body = out.ok
+    ? { status: "done", result: out.result === undefined ? null : out.result, error: null, finished_at: new Date().toISOString() }
+    : { status: "error", error: capText(out.error || "unknown error", 4000), finished_at: new Date().toISOString() };
+  await relayFetch(`/rest/v1/${RELAY.table}?id=eq.${row.id}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  }).catch((e) => log(`[relay] #${row.id} write-back failed: ${e.message}`));
+  RELAY.processed++;
+  log(`[relay] #${row.id} op=${row.op} -> ${body.status}`);
+}
+
+async function relayTick() {
+  if (!RELAY.enabled) return;
+  try {
+    const res = await relayFetch(
+      `/rest/v1/${RELAY.table}?status=eq.pending&channel=eq.${encodeURIComponent(RELAY.channel)}&order=created_at.asc&limit=1`
+    );
+    if (!res.ok) {
+      const t = await res.text().catch(() => "");
+      throw new Error(`HTTP ${res.status} ${capText(t, 300)}`);
+    }
+    const rows = await res.json();
+    RELAY.lastPollAt = new Date().toISOString();
+    RELAY.lastError = null;
+    if (Array.isArray(rows) && rows.length) await relayExecute(rows[0]);
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    if (msg !== RELAY.lastError) log(`[relay] poll error: ${msg}`);
+    RELAY.lastError = msg;
+  } finally {
+    setTimeout(relayTick, RELAY.pollMs);
+  }
+}
+
+function relayStart() {
+  if (!RELAY.enabled) return;
+  if (typeof fetch !== "function") {
+    log("[relay] DISABLED: Node.js 18+ required for fetch (you have " + process.version + "). Update Node.js from nodejs.org.");
+    RELAY.enabled = false;
+    return;
+  }
+  log(`[relay] Supabase relay ON  table=${RELAY.table}  poll=${RELAY.pollMs}ms`);
+  log(`[relay] remote agents can now send commands (url: ${RELAY.url})`);
+  // Clear rows stuck in 'running' from a previous session.
+  relayFetch(
+    `/rest/v1/${RELAY.table}?status=eq.running&channel=eq.${encodeURIComponent(RELAY.channel)}`,
+    { method: "PATCH", body: JSON.stringify({ status: "error", error: "bridge restarted", finished_at: new Date().toISOString() }) }
+  )
+    .then(() => relayTick())
+    .catch((e) => {
+      log(`[relay] startup reset failed: ${e.message}`);
+      relayTick();
+    });
+}
 
 // ---------------------------------------------------------------------------
 // HTTP helpers
@@ -421,6 +621,9 @@ const server = http.createServer(async (req, res) => {
         port: PORT, host: HOST, tailscaleIp: global.__tailscaleIp || null,
         uptimeSec: Math.round((Date.now() - startedAt) / 1000),
         tools: mcp.tools.map((t) => t.name),
+        relay: RELAY.enabled
+          ? { enabled: true, url: RELAY.url, table: RELAY.table, lastPollAt: RELAY.lastPollAt, lastError: RELAY.lastError, processed: RELAY.processed }
+          : { enabled: false },
       });
     }
 
@@ -558,6 +761,7 @@ server.listen(PORT, HOST, () => {
     if (!args.noOpen) openBrowser(`http://127.0.0.1:${PORT}/?token=${TOKEN}`);
   });
   mcp.start();
+  relayStart();
 });
 
 process.on("SIGINT", () => { log("[bridge] stopping..."); mcp.stop(); server.close(() => process.exit(0)); });

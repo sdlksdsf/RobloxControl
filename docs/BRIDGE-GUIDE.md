@@ -100,12 +100,51 @@ Typical autonomous loop for an agent:
 3. `screenshot` to eyeball the map/UI
 4. `save_place` → repeat until clean
 
+## Cloud relay (how a remote chat drives your Studio)
+
+Your Tailscale IP is unreachable from any cloud AI sandbox, so the
+bridge includes a **Supabase relay**: the bridge polls a table in your
+Supabase project for commands, executes them in Studio, and writes the
+result back. The chat inserts/reads rows through its Supabase
+connection — no inbound ports, no tailnet, no second AI client.
+
+```
+chat ──INSERT command──▶ bridge_commands ◀──poll 1s── bridge.bat ──▶ Studio MCP
+chat ◀──SELECT result── bridge_commands ◀──write back─┘
+```
+
+Configured in `bridge/config.json` (inside the Drive zip — already
+filled in for the `voxbridge` Supabase project):
+
+```json
+"relay": {
+  "url": "https://<ref>.supabase.co",
+  "key": "<publishable key>",
+  "table": "bridge_commands",
+  "channel": "<shared secret>",
+  "pollMs": 1000
+}
+```
+
+- Env overrides: `BRIDGE_RELAY_URL`, `BRIDGE_RELAY_KEY`,
+  `BRIDGE_RELAY_CHANNEL`, `BRIDGE_RELAY_TABLE`, `BRIDGE_RELAY_POLL_MS`.
+- Auth model: RLS on the table requires `channel` to match on every
+  read/write; the publishable (anon) key is safe to ship in the package.
+- Commands: `{"op": "...", "args": {...}, "channel": "..."}` →
+  `status` goes `pending → running → done|error`, result in `result`
+  (JSON) or `error` (text).
+- Ops: `ping`, `luau`, `tool`, `play_start`, `play_stop`, `play_state`,
+  `console`, `studios`, `screenshot`, `tree`, `inspect`.
+- On startup the bridge requeues rows stuck in `running` from a crash.
+- `/health` shows a `relay` block (`enabled`, `lastPollAt`, `lastError`,
+  `processed`); `bridge.log` logs every executed command.
+
 ## Configuration
 
 `bridge/config.json` (optional; env/CLI override it):
 
 ```json
-{ "port": 48741, "host": "0.0.0.0", "token": "", "studioMcpExe": "" }
+{ "port": 48741, "host": "0.0.0.0", "token": "", "studioMcpExe": "", "relay": { ... } }
 ```
 
 - `BRIDGE_PORT`, `BRIDGE_TOKEN`, `STUDIO_MCP_EXE` env vars work too.
