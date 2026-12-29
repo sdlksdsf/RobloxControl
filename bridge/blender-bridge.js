@@ -8,9 +8,14 @@
  * Supabase table (blender_commands) over outbound HTTPS for commands from the
  * CEO chat. Same relay pattern as bridge.js (Studio).
  *
- * Blender Lab MCP protocol (per Master PDF §1): TCP, null-byte-delimited JSON.
- * Request:  {"code": "<python>"} + "\0"   — the addon execs the code and the
- * Response: JSON + "\0" with the value assigned to `result` (or an error).
+ * Blender Lab MCP protocol (official addon, verified live 2026-12-29):
+ * TCP, null-byte-delimited JSON.
+ * Request:  {"type":"execute","code":"<python>","strict_json":true} + "\0"
+ * Response: {"status":"ok","result":{...}} + "\0", or
+ *           {"status":"error","message":"..."} + "\0".
+ * Code runs with exec() in Blender; leave the answer in a dict named
+ * `result`. Omitting "type" earns: {"status":"error","message":
+ * "Unknown request type: None"}.
  *
  * SAFETY (Master PDF §1/§14): the Blender MCP executes arbitrary Python with
  * no addon authentication. This bridge binds its HTTP API to 127.0.0.1 only,
@@ -128,7 +133,7 @@ function callBlender(code, timeoutMs = 120000) {
     sock.once("timeout", () => fail(new Error(`Blender MCP timeout after ${timeoutMs}ms`)));
     sock.once("error", fail);
     sock.once("connect", () => {
-      sock.write(JSON.stringify({ code }) + "\0");
+      sock.write(JSON.stringify({ type: "execute", code, strict_json: true }) + "\0");
     });
     sock.on("data", (chunk) => {
       buf += chunk.toString("utf8");
@@ -192,8 +197,11 @@ async function runRelayOp(op, a) {
     case "info": {
       const code = [
         "import bpy",
-        "result = {'version': bpy.app.version_string, 'scene': bpy.context.scene.name,",
-        "          'objects': len(bpy.data.objects), 'active_collection': bpy.context.collection.name}",
+        "result = {}",
+        "result['version'] = bpy.app.version_string",
+        "result['scene'] = bpy.context.scene.name",
+        "result['objects'] = len(bpy.data.objects)",
+        "result['active_collection'] = bpy.context.collection.name",
       ].join("\n");
       const out = await callBlender(code, a.timeoutMs || 30000);
       return { ok: true, result: { info: out === undefined ? null : out } };
@@ -209,7 +217,7 @@ async function runRelayOp(op, a) {
       if (a.engine) lines.push(`scene.render.engine = ${JSON.stringify(String(a.engine))}`);
       if (a.samples) lines.push(`scene.cycles.samples = ${parseInt(a.samples, 10) || 32}`);
       lines.push("bpy.ops.render.render(write_still=True)");
-      lines.push("result = {'rendered': scene.render.filepath}");
+      lines.push("result = {}", "result['rendered'] = scene.render.filepath");
       const out = await callBlender(lines.join("\n"), a.timeoutMs || 600000);
       return { ok: true, result: { output: out === undefined ? null : out } };
     }
