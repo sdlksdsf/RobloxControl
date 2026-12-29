@@ -9,5 +9,13 @@
     "channel": "shared-secret-hex",
     "table": "bridge_commands",
     "pollMs": 1000
+  },
+  "blender": {
+    "mcpHost": "127.0.0.1",
+    "mcpPort": 9876,
+    "port": 48742,
+    "host": "127.0.0.1",
+    "token": "",
+    "table": "blender_commands"
   }
 }

@@ -139,6 +139,39 @@ filled in for the `voxbridge` Supabase project):
 - `/health` shows a `relay` block (`enabled`, `lastPollAt`, `lastError`,
   `processed`); `bridge.log` logs every executed command.
 
+## Blender bridge (hard models on your PC, via the same relay)
+
+Cloud sandboxes cannot reach Tailscale IPs (verified by timeout), so —
+exactly like the Studio bridge — `bridge/blender-bridge.bat` runs on
+your PC, polls Supabase table `blender_commands` over outbound HTTPS,
+and drives the official **Blender Lab MCP** addon on
+`127.0.0.1:9876` (null-byte-delimited JSON; request `{"code": …}`,
+reply sets `result`). Your existing tailnet gateway on `:9877` (e.g.
+`100.82.227.91:9877`) can stay for tailnet-local tools — point this
+bridge at it via `blender.mcpHost`/`mcpPort` in `config.json` if you
+prefer. One MCP client at a time still applies.
+
+1. Blender 5.1+: Preferences → **Allow Online Access** ON →
+   Add-ons → MCP → **Start MCP Bridge Server** (no N-panel button).
+2. Double-click `bridge\blender-bridge.bat`; keep it open.
+   Dashboard/health: `http://127.0.0.1:48742/` (localhost only).
+   Log: `bridge/blender-bridge.log`.
+
+Relay ops: `ping` (reports Blender reachability), `exec`
+(`args.code` = Python; read `result`), `info` (version/scene/object
+count), `render` (`args.filepath` absolute PNG path on the PC +
+optional `samples`/`engine`). RLS on `blender_commands` requires the
+shared `channel`, same secret as the Studio relay.
+
+Safety (Master PDF §1/§14 — absolute): the Blender MCP addon runs
+arbitrary Python with **no authentication**. Tailnet/localhost only,
+**never port-forward 9876/9877**, user starts/stops both Blender's
+server and this bridge, lead reviews every script, work in a **new
+collection**, never destroy the user's scene. Mesh files don't travel
+back through the relay — export/verify on the PC (Master PDF §8:
+re-run the identical export agent-side if an FBX must leave the PC,
+plus every import trap check in Studio).
+
 ## Configuration
 
 `bridge/config.json` (optional; env/CLI override it):
