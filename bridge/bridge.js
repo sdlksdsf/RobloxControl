@@ -523,7 +523,13 @@ function authorized(req, url) {
 
 function openBrowser(url) {
   const cmd = process.platform === "win32" ? "start" : process.platform === "darwin" ? "open" : "xdg-open";
-  try { spawn(cmd, [url], { stdio: "ignore", shell: process.platform === "win32" }).unref(); } catch {}
+  // A missing browser opener must never crash the bridge (async 'error'
+  // event is NOT caught by try/catch around spawn).
+  try {
+    const child = spawn(cmd, [url], { stdio: "ignore", shell: process.platform === "win32" });
+    child.on("error", () => {});
+    child.unref();
+  } catch {}
 }
 
 // ---------------------------------------------------------------------------
