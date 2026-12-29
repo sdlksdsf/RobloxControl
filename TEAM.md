@@ -27,6 +27,13 @@ the user; sub-agents report to the CEO through the task board.
 Staff functions: `roblox-skills-setup` (tooling setup), `obsidian-brain`
 (project memory), `roblox-market-scout` agent (trend research for Designer).
 
+## Skill loading (master rule)
+
+Load `roblox-master-game-building` FIRST on every Roblox task (distilled from
+the user's Master PDF handoff), then exactly ONE stage sub-skill. Master wins
+on safety/workflow; sub-skill wins on stage technique. No reference measured +
+no acceptance screenshot/test named = no build (slice-first rule inside it).
+
 ## Communication protocol
 
 Shared channels (in order of authority):

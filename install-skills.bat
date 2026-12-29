@@ -10,7 +10,7 @@ cd /d "%~dp0"
 
 echo.
 echo  ============================================================
-echo   Installing Roblox AI skills (18 skills + 7 agents)
+echo   Installing Roblox AI skills (19 skills + 7 agents)
 echo  ============================================================
 echo.
 

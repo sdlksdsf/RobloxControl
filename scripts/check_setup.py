@@ -20,7 +20,7 @@ SKILLS_DIR = HOME / ".claude" / "skills"
 AGENTS_DIR = HOME / ".claude" / "agents"
 
 SKILLS = [
-    "create-roblox-game", "roblox-build-orchestrator", "roblox-code", "roblox-map", "roblox-ui",
+    "roblox-master-game-building", "create-roblox-game", "roblox-build-orchestrator", "roblox-code", "roblox-map", "roblox-ui",
     "roblox-vfx", "roblox-sfx", "roblox-animation", "roblox-3d-model", "roblox-texture-gen",
     "roblox-cutscene", "roblox-game-ideas", "game-feasibility", "roblox-market-research",
     "roblox-liveops", "roblox-game-health", "obsidian-brain",

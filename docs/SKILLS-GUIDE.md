@@ -1,6 +1,6 @@
 # Skills Guide — using the SyphoDev Roblox AI skills
 
-18 skills + 7 agents, vendored from
+18 skills + 7 agents vendored, plus the `roblox-master-game-building` entry skill (load first), vendored from
 [SyphoDev-yt/roblox-ai-skills](https://github.com/SyphoDev-yt/roblox-ai-skills)
 (licence: `THIRD_PARTY_LICENSE.txt`). Install with
 **`install-skills.bat`** → restart Claude Code → **`/roblox-skills-setup`**.

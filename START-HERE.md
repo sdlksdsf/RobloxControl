@@ -59,7 +59,7 @@ build and playtest your game from this chat.
 
 1. Download/clone this repo (`RobloxControl`) to your PC.
 2. Double-click **`install-skills.bat`**.
-   - It copies 18 skills to `%USERPROFILE%\.claude\skills` and 7 agents to
+   - It copies 19 skills to `%USERPROFILE%\.claude\skills` and 7 agents to
      `%USERPROFILE%\.claude\agents` (with a backup if you had old ones).
 3. Restart **Claude Code**.
 4. In Claude Code type: **`/roblox-skills-setup`**
