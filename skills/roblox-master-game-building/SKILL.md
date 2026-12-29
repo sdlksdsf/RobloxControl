@@ -12,9 +12,20 @@ description: "MASTER production rules for building Roblox games to reference qua
 >
 > **Adaptation to this setup:** the PDF assumes a Tailscale gateway + tools on the
 > user's PC. Here the bridge is our Supabase-relay `bridge.bat` (same one-client,
-> sole-writer rules apply) and external tools (Figma, Blender, Canva, Adobe) must be
-> **verified connected before relying on them** — state limits up front, never fake
-> a pass (see §1). Rules below are the quality bar regardless of route.
+> sole-writer rules apply) and external tools must be **verified connected before
+> relying on them** — state limits up front, never fake a pass (see §1).
+>
+> **Verified 2026-12-29:** Canva ✅ full (design generation, image generation,
+> image-to-design import, export). Figma ⚠️ authenticated but limited scope:
+> credentials valid, yet project/folder listing is denied ("Invalid scope") and
+> this connector exposes no create/edit-node tools — read/export/comment only,
+> file_key from a URL required. So §7.2's agent-authored Figma step is blocked
+> on this connection: working routes are (a) user designs natively in Figma and
+> shares the file URL → agent reads/exports/PIL-measures/rebuilds in Luau exactly
+> from it, or (b) reconnect Figma with broader access. Meanwhile use Canva for
+> thumbnails/UI art (§1) and say the Figma blocker exactly — per §1, never fake it.
+> Blender: no connector here; PC/local routes only (§8). Rules below are the
+> quality bar regardless of route.
 
 ## Loading rule (token discipline)
 
