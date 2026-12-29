@@ -6,6 +6,10 @@ description: "MASTER production rules for building Roblox games to reference qua
 # Roblox Master Game Building — entry skill (load first, always)
 
 > Source: user-provided `ROBLOX-GAME-BUILDING-MASTER.pdf` (19 pp., analyzed in full).
+> **STANDING ORDER (user, 2026-12-29): these rules apply to EVERY Roblox game task
+> automatically — the user never needs to mention the PDF again. This skill is
+> always-on house law; only an explicit in-the-moment user override of a specific
+> rule suspends that rule.**
 > This skill is the ENTRY skill: load it first on every Roblox task, then exactly
 > ONE stage sub-skill (+ only the references it points to). Conflict rule: master
 > wins on safety/workflow, sub-skill wins on stage technique.

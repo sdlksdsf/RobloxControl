@@ -34,6 +34,12 @@ the user's Master PDF handoff), then exactly ONE stage sub-skill. Master wins
 on safety/workflow; sub-skill wins on stage technique. No reference measured +
 no acceptance screenshot/test named = no build (slice-first rule inside it).
 
+**STANDING ORDER (user, 2026-12-29): the Master PDF rules apply to EVERY Roblox
+game task automatically — the user never needs to mention or re-send the PDF.
+Treat `roblox-master-game-building` as always-on house law for this project:
+loaded first, enforced at delivery (§13 checklist), no exceptions unless the
+user explicitly overrides a specific rule in the moment.**
+
 ## Communication protocol
 
 Shared channels (in order of authority):
