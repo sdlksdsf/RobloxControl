@@ -365,7 +365,9 @@ async function runRelayOp(op, a) {
     case "tools":
       return { ok: true, result: { tools: mcp.tools.map((t) => t.name) } };
     case "screenshot": {
-      const r = await mcp.callTool("screen_capture", a.raw || {}, 60000);
+      const rawArgs = { datamodel_type: "Edit", capture_id: `ceo-${Date.now()}`, ...(a.raw || {}) };
+      if (!rawArgs.capture_id) rawArgs.capture_id = `ceo-${Date.now()}`;
+      const r = await mcp.callTool("screen_capture", rawArgs, 60000);
       if (r.images && r.images.length) {
         const img = r.images[0];
         try {
