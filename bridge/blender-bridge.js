@@ -144,6 +144,10 @@ function callBlender(code, timeoutMs = 120000) {
       }
       if (settled) return; settled = true;
       try { sock.destroy(); } catch {}
+      if (parsed && typeof parsed === "object" && parsed.status === "error") {
+        reject(new Error("Blender error: " + (parsed.message || JSON.stringify(parsed))));
+        return;
+      }
       if (parsed && typeof parsed === "object" && "error" in parsed && parsed.error != null) {
         reject(new Error("Blender error: " + (typeof parsed.error === "string" ? parsed.error : JSON.stringify(parsed.error))));
         return;
